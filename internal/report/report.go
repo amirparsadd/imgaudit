@@ -166,9 +166,13 @@ type sarifDriver struct {
 	Rules   []sarifRule `json:"rules"`
 }
 
+type sarifTool struct {
+	Driver sarifDriver `json:"driver"`
+}
+
 type sarifRun struct {
-	Tool    struct{ Driver sarifDriver `json:"driver"` } `json:"tool"`
-	Results []sarifResult                                `json:"results"`
+	Tool    sarifTool     `json:"tool"`
+	Results []sarifResult `json:"results"`
 }
 
 type sarifLog struct {

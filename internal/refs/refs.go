@@ -236,6 +236,8 @@ func walk(n *yaml.Node, workflow, inImages bool, out *[]found) {
 			next := inImages || (workflow && (k.Value == "container" || k.Value == "services"))
 			walk(v, workflow, next, out)
 		}
+	case yaml.ScalarNode, yaml.AliasNode:
+		// Leaf nodes carry no nested image references.
 	}
 }
 

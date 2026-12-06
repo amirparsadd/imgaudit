@@ -86,7 +86,9 @@ func rulesCmd() *cobra.Command {
 			ids := slices.Clone(audit.AllRules)
 			sort.Strings(ids)
 			for _, id := range ids {
-				fmt.Fprintf(cmd.OutOrStdout(), "%-16s %s\n", id, audit.RuleDescriptions[id])
+				if _, err := fmt.Fprintf(cmd.OutOrStdout(), "%-16s %s\n", id, audit.RuleDescriptions[id]); err != nil {
+					return err
+				}
 			}
 			return nil
 		},
@@ -183,7 +185,7 @@ func run(cmd *cobra.Command, args []string, f *flags) error {
 	if f.format == report.FormatGitHub {
 		if p := os.Getenv("GITHUB_STEP_SUMMARY"); p != "" {
 			if err := appendSummary(p, res, ropts); err != nil {
-				fmt.Fprintln(cmd.ErrOrStderr(), "warning: could not write job summary:", err)
+				_, _ = fmt.Fprintln(cmd.ErrOrStderr(), "warning: could not write job summary:", err)
 			}
 		}
 	}

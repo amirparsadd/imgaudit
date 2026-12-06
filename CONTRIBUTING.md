@@ -7,7 +7,7 @@
 make bootstrap                               # go mod tidy + install git hooks
 ```
 
-Requires Go 1.23+, [golangci-lint](https://golangci-lint.run) v2 and [lefthook](https://lefthook.dev).
+Requires Go 1.27.4+, [golangci-lint](https://golangci-lint.run) v2 and [lefthook](https://lefthook.dev).
 
 ## Everyday commands
 
