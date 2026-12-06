@@ -3,7 +3,7 @@ name: PR title
 # Squash-merges use the PR title as the commit message, which release-please
 # reads to decide the next version, so the title must be a Conventional Commit.
 on:
-  pull_request_target:
+  pull_request:
     types: [opened, edited, synchronize, reopened]
 
 permissions:
