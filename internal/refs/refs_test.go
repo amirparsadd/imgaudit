@@ -5,6 +5,7 @@ import (
 	"path/filepath"
 	"reflect"
 	"sort"
+	"strings"
 	"testing"
 )
 
@@ -58,18 +59,67 @@ func refsOf(f []found) []string {
 }
 
 func TestParseDockerfile(t *testing.T) {
-	src := "ARG V=1.2\n" +
-		"FROM alpine:${V} AS build\n" +
-		"FROM build\n" +
-		"FROM scratch\n" +
-		"FROM --platform=$BUILDPLATFORM golang:1.23 AS g\n" +
-		"FROM ${UNSET}/base:1\n"
-	got := parseDockerfile([]byte(src))
-	if want := []string{"alpine:1.2", "golang:1.23", ""}; !reflect.DeepEqual(refsOf(got), want) {
-		t.Fatalf("refs = %v, want %v", refsOf(got), want)
+	cases := []struct {
+		name string
+		src  string
+		refs []string
+		line []int
+	}{
+		{
+			name: "stage aliases, scratch and dynamic refs",
+			src: "ARG V=1.2\n" +
+				"FROM alpine:${V} AS build\n" +
+				"FROM build\n" +
+				"FROM scratch\n" +
+				"FROM --platform=$BUILDPLATFORM golang:1.23 AS g\n" +
+				"FROM ${UNSET}/base:1\n",
+			refs: []string{"alpine:1.2", "golang:1.23", ""},
+			line: []int{2, 5, 0},
+		},
+		{
+			name: "multi-line FROM continuation",
+			src: "FROM python:3.14-slim@sha256:0123456789abcdef \\\n" +
+				"    AS python-base\n" +
+				"FROM python-base\n",
+			refs: []string{"python:3.14-slim@sha256:0123456789abcdef"},
+			line: []int{1},
+		},
+		{
+			name: "ARG referencing another ARG",
+			src: "ARG A=29.10\n" +
+				"ARG B=${A}\n" +
+				"FROM dockereng/cli-bin:${B}\n",
+			refs: []string{"dockereng/cli-bin:29.10"},
+			line: []int{3},
+		},
+		{
+			name: "comment continues do not swallow the next instruction",
+			src: "# a note \\\n" +
+				"FROM alpine:3.20\n",
+			refs: []string{"alpine:3.20"},
+			line: []int{2},
+		},
+		{
+			name: "stage alias built from ARG interpolation",
+			src: "ARG UBUNTU_VER=22\n" +
+				"FROM alpine:3.20 AS deps-22\n" +
+				"FROM deps-${UBUNTU_VER} AS final\n",
+			refs: []string{"alpine:3.20"},
+			line: []int{2},
+		},
 	}
-	if got[0].line != 2 || got[1].line != 5 {
-		t.Errorf("lines = %d,%d want 2,5", got[0].line, got[1].line)
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			got := parseDockerfile([]byte(c.src))
+			if !reflect.DeepEqual(refsOf(got), c.refs) {
+				t.Fatalf("refs = %v, want %v", refsOf(got), c.refs)
+			}
+			for i, line := range c.line {
+				if line != 0 && got[i].line != line {
+					t.Errorf("line %d = %d, want %d", i, got[i].line, line)
+				}
+			}
+		})
 	}
 }
 
@@ -152,6 +202,10 @@ target "x" {
     IMAGE_BASE_NAME = "n8n"
   }
 }
+
+variable "REGISTRY_IMAGE" {
+  default = "onyxdotapp/craft-runtime"
+}
 `
 	got := parseHCL([]byte(src), "docker-bake.hcl")
 	want := []struct {
@@ -179,6 +233,11 @@ target "x" {
 	if got := parseHCL([]byte("variable {"), "bad.hcl"); len(got) != 0 {
 		t.Errorf("malformed HCL yielded %d refs, want 0", len(got))
 	}
+	for _, f := range got {
+		if strings.Contains(f.raw, "onyxdotapp/craft-runtime") || strings.Contains(f.ref, "onyxdotapp/craft-runtime") {
+			t.Errorf("output image name REGISTRY_IMAGE was flagged as a ref: %+v", f)
+		}
+	}
 }
 
 func write(t *testing.T, root, rel, content string) {
@@ -199,6 +258,8 @@ func TestCollect(t *testing.T) {
 	write(t, root, ".github/workflows/ci.yml", "jobs:\n  t:\n    container: node:20\n")
 	write(t, root, "docker-bake.hcl", "variable \"BASE_IMAGE\" {\n  default = \"alpine:3.20-bake\"\n}\n")
 	write(t, root, "node_modules/x/Dockerfile", "FROM should-be-skipped\n")
+	write(t, root, "dist/Dockerfile", "FROM dist-should-be-skipped\n")
+	write(t, root, "build/Dockerfile", "FROM build-is-scanned\n")
 	write(t, root, "examples/Dockerfile", "FROM excluded-example\n")
 	write(t, root, "README.md", "image: not-scanned\n")
 
@@ -210,12 +271,12 @@ func TestCollect(t *testing.T) {
 	for _, o := range occ {
 		byImage[o.Raw] = o
 	}
-	for _, skipped := range []string{"should-be-skipped", "excluded-example", "not-scanned"} {
+	for _, skipped := range []string{"should-be-skipped", "dist-should-be-skipped", "excluded-example", "not-scanned"} {
 		if _, found := byImage[skipped]; found {
 			t.Errorf("%s should not have been scanned", skipped)
 		}
 	}
-	for _, want := range []string{"nginx", "redis", "mysql", "alpine:3.20", "node:20", "alpine:3.20-bake"} {
+	for _, want := range []string{"nginx", "redis", "mysql", "alpine:3.20", "node:20", "alpine:3.20-bake", "build-is-scanned"} {
 		if _, found := byImage[want]; !found {
 			t.Errorf("missing reference %s (got %d refs)", want, len(occ))
 		}

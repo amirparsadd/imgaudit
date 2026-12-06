@@ -262,7 +262,7 @@ func checkArch(o Options, oc refs.Occurrence, r lookup, add adder) {
 }
 
 func checkAge(o Options, oc refs.Occurrence, r lookup, add adder) {
-	if o.MaxAgeDays <= 0 || r.info.Created.IsZero() || mutableTags[r.parsed.Tag] {
+	if o.MaxAgeDays <= 0 || r.info.Created.IsZero() || r.info.Created.Year() < 2000 || mutableTags[r.parsed.Tag] {
 		return
 	}
 	age := int(o.Now.Sub(r.info.Created).Hours() / 24)

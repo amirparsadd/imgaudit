@@ -50,4 +50,4 @@ Exit codes: `0` clean (or below `--fail-on`), `1` findings at or above `--fail-o
 | `.github/workflows/*.yml` | `container:`, `services.*.image`, `uses: docker://…` |
 | `docker-bake.hcl`, `*.hcl` | `variable` defaults, `locals`, and `target.args` entries whose key ends in `_IMAGE`, `_REF`, or `_DIGEST` (or is `IMAGE`/`REF`) |
 
-`${VAR:-default}` is resolved with its default. A reference that depends on an unset variable is skipped and counted in the summary (`N skipped`), never guessed. `node_modules`, `.git`, `vendor`, `dist`, `build`, `.next`, `.venv` and `target` are always skipped.
+`${VAR:-default}` is resolved with its default. A reference that depends on an unset variable is skipped and counted in the summary (`N skipped`), never guessed. `node_modules`, `.git`, `vendor`, `dist`, `.next`, `.venv` and `target` are always skipped.
