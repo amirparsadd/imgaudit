@@ -42,9 +42,10 @@ func New(version, commit, date string) *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "imgaudit [path]",
 		Short: "Audit container image references against the real registry",
-		Long: `imgaudit reads every image reference in your Dockerfiles, Compose files and
-GitHub Actions workflows and asks the registry whether each image:tag exists,
-builds for your platforms, is fresh, and is not end-of-life.
+		Long: `imgaudit reads every image reference in your Dockerfiles, Compose files,
+Docker Bake HCL files and GitHub Actions workflows and asks the registry
+whether each image:tag exists, builds for your platforms, is fresh, and is not
+end-of-life.
 
 path defaults to the current directory and may also be a single file.`,
 		Example: `  imgaudit                      scan the repository

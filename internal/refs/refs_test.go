@@ -117,6 +117,68 @@ services:
 	}
 }
 
+func TestParseHCL(t *testing.T) {
+	src := `variable "DHI_REF" {
+  default = "dhi.io/node:22@sha256:0123456789abcdef"
+}
+
+variable "ALPINE_IMAGE" {
+  default = "alpine:3.20"
+}
+
+variable "IMAGE_BASE_NAME" {
+  default = "n8n"
+}
+
+variable "NODE_VERSION" {
+  default = "22"
+}
+
+variable "MIRROR_IMAGE" {
+  default = "${ALPINE_IMAGE}"
+}
+
+locals {
+  PYTHON_IMAGE = "python:3.12-slim"
+  IMAGE_TAG    = "latest"
+}
+
+target "x" {
+  args = {
+    BUILDER_IMAGE   = "n8n-builder:snapshot"
+    N8N_VERSION     = "snapshot"
+    NODE_IMAGE      = "node:22"
+    IMAGE_BASE_NAME = "n8n"
+  }
+}
+`
+	got := parseHCL([]byte(src), "docker-bake.hcl")
+	want := []struct {
+		raw  string
+		ref  string
+		line int
+	}{
+		{"dhi.io/node:22@sha256:0123456789abcdef", "dhi.io/node:22@sha256:0123456789abcdef", 2},
+		{"alpine:3.20", "alpine:3.20", 6},
+		{"${ALPINE_IMAGE}", "alpine:3.20", 18},
+		{"python:3.12-slim", "python:3.12-slim", 22},
+		{"n8n-builder:snapshot", "n8n-builder:snapshot", 28},
+		{"node:22", "node:22", 30},
+	}
+	if len(got) != len(want) {
+		t.Fatalf("parseHCL returned %d refs, want %d: %+v", len(got), len(want), got)
+	}
+	for i, w := range want {
+		if got[i].raw != w.raw || got[i].ref != w.ref || got[i].line != w.line {
+			t.Errorf("ref %d = %q -> %q line %d, want %q -> %q line %d",
+				i, got[i].raw, got[i].ref, got[i].line, w.raw, w.ref, w.line)
+		}
+	}
+	if got := parseHCL([]byte("variable {"), "bad.hcl"); len(got) != 0 {
+		t.Errorf("malformed HCL yielded %d refs, want 0", len(got))
+	}
+}
+
 func write(t *testing.T, root, rel, content string) {
 	t.Helper()
 	p := filepath.Join(root, filepath.FromSlash(rel))
@@ -133,6 +195,7 @@ func TestCollect(t *testing.T) {
 	write(t, root, "docker-compose.yml", "services:\n  a:\n    image: nginx # imgaudit-ignore: mutable-tag\n  b:\n    # imgaudit-ignore\n    image: redis\n  c:\n    image: mysql\n")
 	write(t, root, "Dockerfile", "FROM alpine:3.20\n")
 	write(t, root, ".github/workflows/ci.yml", "jobs:\n  t:\n    container: node:20\n")
+	write(t, root, "docker-bake.hcl", "variable \"BASE_IMAGE\" {\n  default = \"alpine:3.20-bake\"\n}\n")
 	write(t, root, "node_modules/x/Dockerfile", "FROM should-be-skipped\n")
 	write(t, root, "examples/Dockerfile", "FROM excluded-example\n")
 	write(t, root, "README.md", "image: not-scanned\n")
@@ -150,7 +213,7 @@ func TestCollect(t *testing.T) {
 			t.Errorf("%s should not have been scanned", skipped)
 		}
 	}
-	for _, want := range []string{"nginx", "redis", "mysql", "alpine:3.20", "node:20"} {
+	for _, want := range []string{"nginx", "redis", "mysql", "alpine:3.20", "node:20", "alpine:3.20-bake"} {
 		if _, found := byImage[want]; !found {
 			t.Errorf("missing reference %s (got %d refs)", want, len(occ))
 		}
@@ -166,5 +229,11 @@ func TestCollect(t *testing.T) {
 	}
 	if byImage["node:20"].Kind != KindWorkflow {
 		t.Errorf("workflow kind = %s", byImage["node:20"].Kind)
+	}
+	if byImage["alpine:3.20-bake"].Kind != KindHCL {
+		t.Errorf("hcl kind = %s", byImage["alpine:3.20-bake"].Kind)
+	}
+	if byImage["alpine:3.20-bake"].Line != 2 {
+		t.Errorf("hcl line = %d, want 2", byImage["alpine:3.20-bake"].Line)
 	}
 }

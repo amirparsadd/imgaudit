@@ -9,8 +9,13 @@ import (
 	"path"
 	"path/filepath"
 	"regexp"
+	"sort"
 	"strings"
 
+	"github.com/hashicorp/hcl/v2"
+	"github.com/hashicorp/hcl/v2/hclparse"
+	"github.com/hashicorp/hcl/v2/hclsyntax"
+	"github.com/zclconf/go-cty/cty"
 	"gopkg.in/yaml.v3"
 )
 
@@ -22,6 +27,7 @@ const (
 	KindDockerfile Kind = "dockerfile"
 	KindCompose    Kind = "compose"
 	KindWorkflow   Kind = "workflow"
+	KindHCL        Kind = "hcl"
 )
 
 // Occurrence is a single image reference at a location in a file.
@@ -49,6 +55,7 @@ var (
 	dockerfileRe = regexp.MustCompile(`(?i)^(dockerfile(\..+)?|.+\.dockerfile|containerfile)$`)
 	composeRe    = regexp.MustCompile(`(?i)^(docker-)?compose([.-].+)?\.ya?ml$`)
 	workflowRe   = regexp.MustCompile(`(^|/)\.github/workflows/[^/]+\.ya?ml$`)
+	hclRe        = regexp.MustCompile(`(?i)^.+\.hcl$`)
 	argRe        = regexp.MustCompile(`(?i)^\s*ARG\s+([A-Za-z_][A-Za-z0-9_]*)=(.*)$`)
 	fromRe       = regexp.MustCompile(`(?i)^\s*FROM\s+(?:--\S+\s+)*(\S+)(?:\s+AS\s+(\S+))?`)
 	commentRe    = regexp.MustCompile(`\s+#.*$`)
@@ -66,6 +73,8 @@ func classify(p string) (Kind, bool) {
 		return KindWorkflow, true
 	case composeRe.MatchString(base):
 		return KindCompose, true
+	case hclRe.MatchString(base):
+		return KindHCL, true
 	}
 	return "", false
 }
@@ -128,9 +137,14 @@ func scanFile(f string, kind Kind) ([]Occurrence, error) {
 		return nil, err
 	}
 	var fnd []found
-	if kind == KindDockerfile {
+	switch kind {
+	case KindDockerfile:
 		fnd = parseDockerfile(data)
-	} else {
+	case KindHCL:
+		fnd = parseHCL(data, f)
+	case KindCompose, KindWorkflow:
+		fnd = parseYAML(data, kind == KindWorkflow)
+	default:
 		fnd = parseYAML(data, kind == KindWorkflow)
 	}
 	lines := strings.Split(string(data), "\n")
@@ -251,6 +265,184 @@ func add(out *[]found, v *yaml.Node, raw string) {
 		f.ref = ref
 	}
 	*out = append(*out, f)
+}
+
+// parseHCL extracts image references from Docker Bake HCL. It only considers
+// top-level variable defaults, locals entries and target args whose key looks
+// like an image reference; tags, contexts and output image names are ignored.
+func parseHCL(data []byte, filename string) []found {
+	file, diags := hclparse.NewParser().ParseHCL(data, filename)
+	if file == nil || diags.HasErrors() {
+		return nil // malformed HCL is some other linter's job
+	}
+	body, ok := file.Body.(*hclsyntax.Body)
+	if !ok {
+		return nil
+	}
+
+	// Collect literal defaults first so ${VAR} interpolations can be resolved.
+	vars := map[string]string{}
+	for _, block := range body.Blocks {
+		switch block.Type {
+		case "variable":
+			if len(block.Labels) == 0 {
+				continue
+			}
+			if attr, ok := block.Body.Attributes["default"]; ok {
+				if s, ok := hclString(attr.Expr, vars); ok {
+					vars[block.Labels[0]] = s
+				}
+			}
+		case "locals":
+			for name, attr := range block.Body.Attributes {
+				if s, ok := hclString(attr.Expr, vars); ok {
+					vars["local."+name] = s
+				}
+			}
+		}
+	}
+
+	var out []found
+	addRef := func(key string, expr hclsyntax.Expression, line int) {
+		if !imageKey(key) {
+			return
+		}
+		resolved, ok := hclString(expr, vars)
+		if !ok || !imageValue(resolved) {
+			return
+		}
+		raw := hclRaw(data, expr.Range())
+		if raw == "" {
+			raw = resolved
+		}
+		f := found{line: line, raw: raw, ref: resolved}
+		if ref, ok := Interpolate(raw, vars); ok && !strings.Contains(ref, "${") {
+			f.ref = ref
+		}
+		out = append(out, f)
+	}
+
+	for _, block := range body.Blocks {
+		switch block.Type {
+		case "variable":
+			if len(block.Labels) == 0 {
+				continue
+			}
+			if attr, ok := block.Body.Attributes["default"]; ok {
+				addRef(block.Labels[0], attr.Expr, attr.SrcRange.Start.Line)
+			}
+		case "locals":
+			for name, attr := range block.Body.Attributes {
+				addRef(name, attr.Expr, attr.SrcRange.Start.Line)
+			}
+		case "target":
+			attr, ok := block.Body.Attributes["args"]
+			if !ok {
+				continue
+			}
+			obj, ok := attr.Expr.(*hclsyntax.ObjectConsExpr)
+			if !ok {
+				continue
+			}
+			for _, item := range obj.Items {
+				key, ok := hclKey(item.KeyExpr)
+				if !ok {
+					continue
+				}
+				addRef(key, item.ValueExpr, item.ValueExpr.Range().Start.Line)
+			}
+		}
+	}
+	sort.SliceStable(out, func(i, j int) bool { return out[i].line < out[j].line })
+	return out
+}
+
+// hclString evaluates a string expression made only of literals, templates and
+// simple variable traversals. Dynamic expressions are reported as unresolvable.
+func hclString(expr hclsyntax.Expression, vars map[string]string) (string, bool) {
+	switch e := expr.(type) {
+	case *hclsyntax.LiteralValueExpr:
+		return ctyString(e.Val)
+	case *hclsyntax.TemplateExpr:
+		var b strings.Builder
+		for _, part := range e.Parts {
+			s, ok := hclString(part, vars)
+			if !ok {
+				return "", false
+			}
+			b.WriteString(s)
+		}
+		return b.String(), true
+	case *hclsyntax.ScopeTraversalExpr:
+		var name string
+		for _, step := range e.Traversal {
+			switch t := step.(type) {
+			case hcl.TraverseRoot:
+				name = t.Name
+			case hcl.TraverseAttr:
+				if name != "" {
+					name += "."
+				}
+				name += t.Name
+			default:
+				return "", false
+			}
+		}
+		s, ok := vars[name]
+		return s, ok
+	case *hclsyntax.ParenthesesExpr:
+		return hclString(e.Expression, vars)
+	case *hclsyntax.TemplateWrapExpr:
+		return hclString(e.Wrapped, vars)
+	}
+	return "", false
+}
+
+func hclRaw(data []byte, r hcl.Range) string {
+	start, end := r.Start.Byte, r.End.Byte
+	if start < 0 || end > len(data) || start >= end {
+		return ""
+	}
+	s := string(data[start:end])
+	if len(s) >= 2 && s[0] == '"' && s[len(s)-1] == '"' {
+		s = s[1 : len(s)-1]
+	}
+	return s
+}
+
+func hclKey(expr hclsyntax.Expression) (string, bool) {
+	if wrap, ok := expr.(*hclsyntax.ObjectConsKeyExpr); ok {
+		if s, ok := hclString(wrap.Wrapped, nil); ok {
+			return s, true
+		}
+	}
+	v, diags := expr.Value(nil)
+	if diags.HasErrors() {
+		return "", false
+	}
+	return ctyString(v)
+}
+
+func ctyString(v cty.Value) (string, bool) {
+	if v.IsNull() || !v.IsKnown() || v.Type() != cty.String {
+		return "", false
+	}
+	return v.AsString(), true
+}
+
+// imageKey reports whether a variable, local or arg name holds an image ref
+// rather than an output image name, version or platform list.
+func imageKey(s string) bool {
+	u := strings.ToUpper(s)
+	return u == "IMAGE" || u == "REF" ||
+		strings.HasSuffix(u, "_IMAGE") || strings.HasSuffix(u, "_REF") || strings.HasSuffix(u, "_DIGEST")
+}
+
+func imageValue(s string) bool {
+	if s == "" || strings.ContainsAny(s, " \t\r\n") {
+		return false
+	}
+	return strings.Contains(strings.ToLower(s), "@sha256:") || strings.ContainsAny(s, "/:")
 }
 
 // Interpolate expands $VAR, ${VAR}, ${VAR:-default} and ${VAR-default} using
