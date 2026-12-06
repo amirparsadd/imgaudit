@@ -62,8 +62,11 @@ func mock(t *testing.T) *httptest.Server {
 			writeJSON(w, 200, map[string]any{"manifests": both}) // multi, latest, 12, 16, ...
 		case strings.HasSuffix(p, "/blobs/sha256:cfg"):
 			created := "2026-12-01T00:00:00Z"
-			if strings.Contains(p, "/old/") {
+			switch {
+			case strings.Contains(p, "/old/"):
 				created = "2019-01-01T00:00:00Z"
+			case strings.Contains(p, "/epoch/"):
+				created = "1970-01-01T00:00:00Z"
 			}
 			writeJSON(w, 200, map[string]string{"created": created, "architecture": "amd64", "os": "linux"})
 		default:
@@ -170,6 +173,29 @@ func TestRunOnline(t *testing.T) {
 		if f.Rule == RuleMissingArch && !strings.Contains(f.Message, "linux/arm64") {
 			t.Errorf("missing-arch message = %q", f.Message)
 		}
+	}
+}
+
+func TestEpochZeroCreatedNotStale(t *testing.T) {
+	srv := mock(t)
+	host := strings.TrimPrefix(srv.URL, "http://")
+	root := t.TempDir()
+	write(t, root, "docker-compose.yml", "services:\n  a:\n    image: "+host+"/epoch/thing:multi\n")
+
+	res, err := Run(context.Background(), Options{
+		Root:        root,
+		Online:      true,
+		Now:         time.Date(2026, 12, 5, 0, 0, 0, 0, time.UTC),
+		MaxAgeDays:  730,
+		EOLWarnDays: 90,
+		Registry:    registry.NewClient(),
+		EOL:         eol.NewClient(srv.URL + "/eol"),
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := where(res, RuleStaleImage); len(got) != 0 {
+		t.Errorf("epoch-zero Created produced stale-image at %v", got)
 	}
 }
 

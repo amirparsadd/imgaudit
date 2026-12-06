@@ -48,7 +48,7 @@ type found struct {
 
 var skipDirs = map[string]bool{
 	"node_modules": true, ".git": true, "vendor": true, "dist": true,
-	"build": true, ".next": true, ".venv": true, "target": true,
+	".next": true, ".venv": true, "target": true,
 }
 
 var (
@@ -187,30 +187,61 @@ func parseDockerfile(data []byte) []found {
 	args := map[string]string{}
 	stages := map[string]bool{}
 	var out []found
-	for i, line := range strings.Split(string(data), "\n") {
-		line = strings.TrimRight(line, "\r")
-		if m := argRe.FindStringSubmatch(line); m != nil {
-			args[m[1]] = strings.Trim(strings.TrimSpace(commentRe.ReplaceAllString(m[2], "")), `"'`)
+	for _, ll := range dockerfileLines(data) {
+		if m := argRe.FindStringSubmatch(ll.text); m != nil {
+			val := strings.Trim(strings.TrimSpace(commentRe.ReplaceAllString(m[2], "")), `"'`)
+			if resolved, ok := Interpolate(val, args); ok {
+				val = resolved
+			}
+			args[m[1]] = val
 		}
-		m := fromRe.FindStringSubmatch(line)
+		m := fromRe.FindStringSubmatch(ll.text)
 		if m == nil {
 			continue
 		}
 		raw, alias := m[1], strings.ToLower(m[2])
-		skip := strings.EqualFold(raw, "scratch") || stages[strings.ToLower(raw)]
+		resolved, ok := Interpolate(raw, args)
+		skip := strings.EqualFold(raw, "scratch") || (ok && strings.EqualFold(resolved, "scratch")) ||
+			stages[strings.ToLower(raw)] || (ok && stages[strings.ToLower(resolved)])
 		if alias != "" {
 			stages[alias] = true
 		}
 		if skip {
 			continue
 		}
-		f := found{line: i + 1, raw: raw}
-		if ref, ok := Interpolate(raw, args); ok {
-			f.ref = ref
+		f := found{line: ll.line, raw: raw}
+		if ok {
+			f.ref = resolved
 		}
 		out = append(out, f)
 	}
 	return out
+}
+
+// dockerfileLines joins backslash-continued logical lines, keeping the line
+// number where each instruction starts. Dockerfile instructions are routinely
+// split such as `FROM image \` + newline + `    AS alias`.
+func dockerfileLines(data []byte) []logicalLine {
+	raw := strings.Split(string(data), "\n")
+	out := make([]logicalLine, 0, len(raw))
+	for i := 0; i < len(raw); i++ {
+		start := i
+		text := strings.TrimRight(raw[i], " \t\r")
+		// Docker comments do not support line continuations, so a trailing
+		// backslash in a comment must not swallow the next instruction.
+		for !strings.HasPrefix(strings.TrimSpace(text), "#") &&
+			strings.HasSuffix(text, "\\") && i+1 < len(raw) {
+			text = strings.TrimSuffix(text, "\\") + " " + strings.TrimRight(raw[i+1], " \t\r")
+			i++
+		}
+		out = append(out, logicalLine{text: text, line: start + 1})
+	}
+	return out
+}
+
+type logicalLine struct {
+	text string
+	line int
 }
 
 // parseYAML extracts image references from Compose files (any `image:` key)
@@ -433,6 +464,12 @@ func ctyString(v cty.Value) (string, bool) {
 // rather than an output image name, version or platform list.
 func imageKey(s string) bool {
 	u := strings.ToUpper(s)
+	// Output image names and tags are not base images, even though they end in
+	// _IMAGE or contain IMAGE.
+	if u == "REGISTRY_IMAGE" || u == "IMAGE_NAME" ||
+		strings.HasSuffix(u, "_BASE_NAME") || strings.HasSuffix(u, "_TAG") {
+		return false
+	}
 	return u == "IMAGE" || u == "REF" ||
 		strings.HasSuffix(u, "_IMAGE") || strings.HasSuffix(u, "_REF") || strings.HasSuffix(u, "_DIGEST")
 }
