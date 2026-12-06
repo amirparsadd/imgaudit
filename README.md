@@ -18,7 +18,7 @@ That's it. Findings show up as inline annotations on the PR and as a job summary
 
 ## What it checks
 
-`imgaudit` reads every image reference in your **Dockerfiles**, **Compose files** and **GitHub workflows** (`container:`, `services:`, `docker://`) and asks the registry:
+`imgaudit` reads every image reference in your **Dockerfiles**, **Compose files**, **Docker Bake HCL files** and **GitHub workflows** (`container:`, `services:`, `docker://`) and asks the registry:
 
 | Rule | Severity | Catches |
 |---|---|---|
