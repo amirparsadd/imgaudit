@@ -76,14 +76,4 @@ Private registries and Docker Hub rate limits: run `docker/login-action` before 
 - [CI recipes](docs/ci.md): GitHub Action inputs, SARIF, GitLab, pre-commit
 - [Contributing](CONTRIBUTING.md) · [Security policy](SECURITY.md)
 
-## Development
-
-```bash
-./scripts/set-owner.sh <your-github-owner>   # once: replaces the amirparsadd placeholder
-make bootstrap                               # go mod tidy + git hooks
-make test lint
-```
-
-Releases are automated: merge Conventional Commits to `main`, then merge the release PR that release-please opens. See [CONTRIBUTING.md](CONTRIBUTING.md).
-
 MIT licensed.
