@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.1.0](https://github.com/amirparsadd/imgaudit/compare/v1.0.0...v1.1.0) (2026-12-06)
+
+
+### Features
+
+* audit image refs in Docker Bake HCL ([#9](https://github.com/amirparsadd/imgaudit/issues/9)) ([6381f44](https://github.com/amirparsadd/imgaudit/commit/6381f441173266e36424eee3c0a534c8bfeb4892))
+
 ## 1.0.0 (2026-12-06)
 
 
