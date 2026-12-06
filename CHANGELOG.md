@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.1.2](https://github.com/amirparsadd/imgaudit/compare/v1.1.1...v1.1.2) (2026-12-06)
+
+
+### Bug Fixes
+
+* resolve Dockerfile stages and skip epoch-zero timestamps ([#13](https://github.com/amirparsadd/imgaudit/issues/13)) ([1d0e5c2](https://github.com/amirparsadd/imgaudit/commit/1d0e5c22c94978bc4b1bb40a6ca150a1e0141b54))
+
 ## [1.1.1](https://github.com/amirparsadd/imgaudit/compare/v1.1.0...v1.1.1) (2026-12-06)
 
 
