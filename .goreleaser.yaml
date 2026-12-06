@@ -1,0 +1,33 @@
+version: 2
+project_name: imgaudit
+
+builds:
+  - id: imgaudit
+    main: ./cmd/imgaudit
+    binary: imgaudit
+    env:
+      - CGO_ENABLED=0 # fully static binary
+    flags:
+      - -trimpath
+    ldflags:
+      - -s -w -X main.version={{.Version}} -X main.commit={{.Commit}} -X main.date={{.Date}}
+    goos: [linux, darwin, windows]
+    goarch: [amd64, arm64]
+    mod_timestamp: "{{ .CommitTimestamp }}"
+
+archives:
+  - id: default
+    formats: [tar.gz]
+    # No version in the name so releases/latest/download/<name> is a stable URL
+    # (the GitHub Action relies on it).
+    name_template: "{{ .ProjectName }}_{{ .Os }}_{{ .Arch }}"
+    files: [LICENSE, README.md]
+
+checksum:
+  name_template: checksums.txt
+
+# release-please writes the changelog and creates the GitHub release.
+changelog:
+  disable: true
+release:
+  mode: keep-existing

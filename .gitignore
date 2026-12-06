@@ -1,0 +1,7 @@
+/imgaudit
+/imgaudit.exe
+/dist/
+coverage.out
+*.sarif
+.idea/
+.vscode/

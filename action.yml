@@ -1,0 +1,108 @@
+name: imgaudit
+description: Audit every container image in your repo (tag exists, arm64, staleness, end-of-life) against the real registry.
+author: amirparsadd
+branding:
+  icon: shield
+  color: blue
+
+inputs:
+  path:
+    description: File or directory to scan.
+    default: "."
+  fail-on:
+    description: "Exit non-zero on: error, warn or none. Empty uses the config file or the default (error)."
+    default: ""
+  platforms:
+    description: "Comma-separated platforms every image must support. Empty uses the config file or linux/amd64,linux/arm64."
+    default: ""
+  max-age:
+    description: "Flag pinned images built more than this many days ago (0 disables). Empty uses the default (730)."
+    default: ""
+  ignore:
+    description: "Comma-separated rule IDs to skip."
+    default: ""
+  offline:
+    description: "Set to true to skip registry and end-of-life lookups."
+    default: "false"
+  config:
+    description: Path to a config file (default .imgaudit.yaml).
+    default: ""
+  format:
+    description: "Output format: github, text, json, markdown or sarif."
+    default: github
+  output:
+    description: "Write the report to this file instead of stdout (useful with format: sarif)."
+    default: ""
+  version:
+    description: "imgaudit release to run, for example v0.2.0. Defaults to the latest release."
+    default: latest
+
+runs:
+  using: composite
+  steps:
+    - name: Run imgaudit
+      shell: bash
+      env:
+        ACTION_REPO: ${{ github.action_repository }}
+        IN_VERSION: ${{ inputs.version }}
+        IN_PATH: ${{ inputs.path }}
+        IN_FAIL_ON: ${{ inputs.fail-on }}
+        IN_PLATFORMS: ${{ inputs.platforms }}
+        IN_MAX_AGE: ${{ inputs.max-age }}
+        IN_IGNORE: ${{ inputs.ignore }}
+        IN_OFFLINE: ${{ inputs.offline }}
+        IN_CONFIG: ${{ inputs.config }}
+        IN_FORMAT: ${{ inputs.format }}
+        IN_OUTPUT: ${{ inputs.output }}
+      run: |
+        set -euo pipefail
+
+        case "$RUNNER_OS" in
+          Linux)   os=linux ;;
+          macOS)   os=darwin ;;
+          Windows) os=windows ;;
+          *) echo "::error::Unsupported runner OS: $RUNNER_OS"; exit 1 ;;
+        esac
+        case "$RUNNER_ARCH" in
+          X64)   arch=amd64 ;;
+          ARM64) arch=arm64 ;;
+          *) echo "::error::Unsupported runner architecture: $RUNNER_ARCH"; exit 1 ;;
+        esac
+
+        if [ "$IN_VERSION" = "latest" ]; then
+          base="https://github.com/${ACTION_REPO}/releases/latest/download"
+        else
+          base="https://github.com/${ACTION_REPO}/releases/download/${IN_VERSION}"
+        fi
+
+        name="imgaudit_${os}_${arch}.tar.gz"
+        dir="${RUNNER_TEMP}/imgaudit"
+        mkdir -p "$dir"
+        curl -fsSL --retry 3 -o "$dir/$name" "$base/$name"
+        curl -fsSL --retry 3 -o "$dir/checksums.txt" "$base/checksums.txt"
+
+        expected=$(grep " ${name}\$" "$dir/checksums.txt" | awk '{print $1}')
+        if command -v sha256sum >/dev/null 2>&1; then
+          actual=$(sha256sum "$dir/$name" | awk '{print $1}')
+        else
+          actual=$(shasum -a 256 "$dir/$name" | awk '{print $1}')
+        fi
+        if [ -z "$expected" ] || [ "$expected" != "$actual" ]; then
+          echo "::error::Checksum verification failed for $name"
+          exit 1
+        fi
+        tar -xzf "$dir/$name" -C "$dir"
+
+        exe="$dir/imgaudit"
+        [ "$os" = "windows" ] && exe="$dir/imgaudit.exe"
+
+        args=("$IN_PATH" --format "$IN_FORMAT")
+        [ -n "$IN_FAIL_ON" ]   && args+=(--fail-on "$IN_FAIL_ON")
+        [ -n "$IN_PLATFORMS" ] && args+=(--platforms "$IN_PLATFORMS")
+        [ -n "$IN_MAX_AGE" ]   && args+=(--max-age "$IN_MAX_AGE")
+        [ -n "$IN_IGNORE" ]    && args+=(--ignore "$IN_IGNORE")
+        [ -n "$IN_CONFIG" ]    && args+=(--config "$IN_CONFIG")
+        [ -n "$IN_OUTPUT" ]    && args+=(--output "$IN_OUTPUT")
+        [ "$IN_OFFLINE" = "true" ] && args+=(--offline)
+
+        "$exe" "${args[@]}"

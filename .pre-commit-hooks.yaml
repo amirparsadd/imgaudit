@@ -1,0 +1,22 @@
+# Use imgaudit from other repositories with https://pre-commit.com
+#
+#   repos:
+#     - repo: https://github.com/amirparsadd/imgaudit
+#       rev: v0.1.0
+#       hooks:
+#         - id: imgaudit-offline
+- id: imgaudit-offline
+  name: imgaudit (mutable tags)
+  description: Flag latest/untagged images in Dockerfiles, Compose files and workflows (no network).
+  entry: imgaudit --offline
+  language: golang
+  files: (^|/)(Dockerfile[^/]*|[^/]*\.Dockerfile|Containerfile|(docker-)?compose[^/]*\.ya?ml|\.github/workflows/[^/]+\.ya?ml)$
+  pass_filenames: false
+- id: imgaudit
+  name: imgaudit (registry checks)
+  description: Full audit against the real registry (needs network).
+  entry: imgaudit
+  language: golang
+  files: (^|/)(Dockerfile[^/]*|[^/]*\.Dockerfile|Containerfile|(docker-)?compose[^/]*\.ya?ml|\.github/workflows/[^/]+\.ya?ml)$
+  pass_filenames: false
+  stages: [manual]
