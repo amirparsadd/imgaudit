@@ -2,7 +2,7 @@
 #
 #   repos:
 #     - repo: https://github.com/amirparsadd/imgaudit
-#       rev: v0.1.0
+#       rev: v1.0.0
 #       hooks:
 #         - id: imgaudit-offline
 - id: imgaudit-offline

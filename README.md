@@ -11,7 +11,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - uses: amirparsadd/imgaudit@v0   # <- the one line
+      - uses: amirparsadd/imgaudit@v1   # <- the one line
 ```
 
 That's it. Findings show up as inline annotations on the PR and as a job summary. No config, no Node, no Docker, no setup: the action downloads a single static binary (checksum-verified).
@@ -35,7 +35,7 @@ Linters like `dclint` and `hadolint` check *syntax*; Renovate and Dependabot pro
 
 | How | Command |
 |---|---|
-| GitHub Action | `uses: amirparsadd/imgaudit@v0` |
+| GitHub Action | `uses: amirparsadd/imgaudit@v1` |
 | Binary | download from [Releases](https://github.com/amirparsadd/imgaudit/releases) (linux, macOS, Windows; amd64, arm64) |
 | Go | `go install github.com/amirparsadd/imgaudit/cmd/imgaudit@latest` |
 | pre-commit | see [docs/ci.md](docs/ci.md#pre-commit) |

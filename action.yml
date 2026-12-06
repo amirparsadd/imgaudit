@@ -34,7 +34,7 @@ inputs:
     description: "Write the report to this file instead of stdout (useful with format: sarif)."
     default: ""
   version:
-    description: "imgaudit release to run, for example v0.2.0. Defaults to the latest release."
+    description: "imgaudit release to run, for example v1.0.0. Defaults to the latest release."
     default: latest
 
 runs:

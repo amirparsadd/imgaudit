@@ -3,10 +3,10 @@
 ## GitHub Action
 
 ```yaml
-- uses: amirparsadd/imgaudit@v0
+- uses: amirparsadd/imgaudit@v1
 ```
 
-Until `v1.0.0`, `@v0` tracks every 0.x release. After that use `@v1`. Pin an exact release with `@v0.3.1`, or pin the binary independently with `with: { version: v0.3.1 }`.
+`@v1` tracks every 1.x release. Pin an exact release with `@v1.0.0`, or pin the binary independently with `with: { version: v1.0.0 }`.
 
 | Input | Default | |
 |---|---|---|
@@ -32,7 +32,7 @@ GitHub-hosted runners share IP addresses, so anonymous Docker Hub requests can b
   with:
     username: ${{ vars.DOCKERHUB_USERNAME }}
     password: ${{ secrets.DOCKERHUB_TOKEN }}
-- uses: amirparsadd/imgaudit@v0
+- uses: amirparsadd/imgaudit@v1
 ```
 
 ### Code scanning (SARIF)
@@ -42,7 +42,7 @@ permissions:
   security-events: write
 steps:
   - uses: actions/checkout@v4
-  - uses: amirparsadd/imgaudit@v0
+  - uses: amirparsadd/imgaudit@v1
     with:
       format: sarif
       output: imgaudit.sarif
@@ -73,7 +73,7 @@ curl -fsSL https://github.com/amirparsadd/imgaudit/releases/latest/download/imga
 ```yaml
 repos:
   - repo: https://github.com/amirparsadd/imgaudit
-    rev: v0.1.0
+    rev: v1.0.0
     hooks:
       - id: imgaudit-offline   # instant, no network: flags latest/untagged images
 ```
