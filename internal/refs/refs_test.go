@@ -148,6 +148,7 @@ target "x" {
     BUILDER_IMAGE   = "n8n-builder:snapshot"
     N8N_VERSION     = "snapshot"
     NODE_IMAGE      = "node:22"
+    RUNTIME_IMAGE   = DHI_REF
     IMAGE_BASE_NAME = "n8n"
   }
 }
@@ -164,6 +165,7 @@ target "x" {
 		{"python:3.12-slim", "python:3.12-slim", 22},
 		{"n8n-builder:snapshot", "n8n-builder:snapshot", 28},
 		{"node:22", "node:22", 30},
+		{"DHI_REF", "dhi.io/node:22@sha256:0123456789abcdef", 31},
 	}
 	if len(got) != len(want) {
 		t.Fatalf("parseHCL returned %d refs, want %d: %+v", len(got), len(want), got)

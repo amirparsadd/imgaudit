@@ -315,11 +315,10 @@ func parseHCL(data []byte, filename string) []found {
 		if raw == "" {
 			raw = resolved
 		}
-		f := found{line: line, raw: raw, ref: resolved}
-		if ref, ok := Interpolate(raw, vars); ok && !strings.Contains(ref, "${") {
-			f.ref = ref
-		}
-		out = append(out, f)
+		// resolved is authoritative: for a traversal such as RUNTIME_IMAGE =
+		// DHI_REF, raw is only the variable name and must not replace the
+		// digest-pinned value with itself.
+		out = append(out, found{line: line, raw: raw, ref: resolved})
 	}
 
 	for _, block := range body.Blocks {
