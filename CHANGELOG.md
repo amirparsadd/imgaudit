@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.1.1](https://github.com/amirparsadd/imgaudit/compare/v1.1.0...v1.1.1) (2026-12-06)
+
+
+### Bug Fixes
+
+* keep resolved HCL image values for traversal args ([#11](https://github.com/amirparsadd/imgaudit/issues/11)) ([5d6bf42](https://github.com/amirparsadd/imgaudit/commit/5d6bf421b10a3be7a4f45752ed3f2b63dcb8fa89))
+
 ## [1.1.0](https://github.com/amirparsadd/imgaudit/compare/v1.0.0...v1.1.0) (2026-12-06)
 
 
